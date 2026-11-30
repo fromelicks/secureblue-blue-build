@@ -1,0 +1,9 @@
+[anydesk]
+name=AnyDesk - stable
+# Upstream's how-to uses http://; the same tree is served over https.
+baseurl=https://rpm.anydesk.com/$basearch/
+enabled=1
+type=rpm-md
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-anydesk-06B5EA2FAE208E7CDA9761DCA2FB21D5A8772835.asc

@@ -26,6 +26,7 @@ modules:
     source: ghcr.io/fromelicks/modules:pr-8
     repos:
       files:
+        - anydesk.repo
         - chatgpt.repo
         - fury-nushell.repo
         - gh-cli.repo
@@ -38,6 +39,11 @@ modules:
             chroot: fedora-44-x86_64
     install:
       packages:
+        # Its posttrans enables a root anydesk.service; anydesk-integration.sh
+        # removes it. Client only. See docs/anydesk.md.
+        - repo: anydesk
+          packages:
+            - anydesk
         - repo: openai-chatgpt
           packages:
             - chatgpt
@@ -91,6 +97,7 @@ modules:
     scripts:
       - vscode-standard-malloc.sh # See docs/vscode-hardened-malloc.md.
       - chatgpt-integration.sh # Native Wayland and standard malloc; docs/chatgpt.md.
+      - anydesk-integration.sh # No root service, private Xwayland; docs/anydesk.md.
 
   - type: script
     scripts:
