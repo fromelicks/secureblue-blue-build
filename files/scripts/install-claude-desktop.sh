@@ -6,8 +6,8 @@ set -euo pipefail
 # under /usr (nothing in /opt), so unpack it straight into the image instead of
 # running it from a Debian distrobox.
 #
-# Trust chain, same as apt's: the pinned signing key verifies InRelease, whose
-# SHA256 covers Packages, whose SHA256 covers the .deb. Each step fails the
+# Trust chain, same as apt's: the pinned signing key verifies InRelease (or
+# Release + Release.gpg), whose SHA256 covers Packages, whose SHA256 covers the .deb. Each step fails the
 # build on a mismatch. The newest version is picked on every build, so the
 # daily rebuild is the update mechanism.
 #
@@ -46,9 +46,21 @@ gpg --batch --quiet --dearmor -o keyring.gpg "$script_dir/claude-desktop-archive
 [ "$(gpg --batch --show-keys --with-colons keyring.gpg | awk -F: '/^fpr/ { print $10 }')" = "$fingerprint" ] ||
     fail "pinned key does not have fingerprint $fingerprint"
 
-curl -fsSL --retry 3 -o InRelease "$repo/dists/stable/InRelease"
-gpgv --keyring "$work/keyring.gpg" --output Release InRelease ||
-    fail "InRelease signature does not verify against the pinned key"
+# Prefer the clearsigned InRelease and fall back to Release + detached
+# Release.gpg, in the same order apt uses. The repo has published both layouts:
+# the 2026-12-02 republish dropped InRelease (404) and kept only Release.gpg.
+# Either way the signature is checked against the pinned key, so the fallback
+# is not a downgrade.
+if curl -fsSL --retry 3 -o InRelease "$repo/dists/stable/InRelease" 2>/dev/null; then
+    gpgv --keyring "$work/keyring.gpg" --output Release InRelease ||
+        fail "InRelease signature does not verify against the pinned key"
+else
+    rm -f InRelease
+    curl -fsSL --retry 3 -o Release "$repo/dists/stable/Release"
+    curl -fsSL --retry 3 -o Release.gpg "$repo/dists/stable/Release.gpg"
+    gpgv --keyring "$work/keyring.gpg" Release.gpg Release ||
+        fail "Release.gpg signature does not verify against the pinned key"
+fi
 
 # apt refuses an expired Release; so does this, so a frozen mirror cannot pin
 # an old build forever.
