@@ -35,9 +35,12 @@ The same chain apt uses, with the key pinned in the repo:
    own `postinst`. Its fingerprint `31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE`
    matches `https://downloads.claude.ai/claude-desktop/key.asc` and Anthropic's
    install docs. The script re-checks the fingerprint.
-2. `gpgv` verifies `dists/stable/InRelease` against it. An expired
-   `Valid-Until` fails the build, as it would in apt.
-3. The SHA256 from `InRelease` verifies `Packages`, and the SHA256 from
+2. `gpgv` verifies `dists/stable/InRelease` against it. If there is no
+   `InRelease`, it verifies `Release` against the detached `Release.gpg`
+   instead, which is the same fallback apt uses. The 2026-12-02 republish
+   dropped `InRelease`, and the build failed until this fallback was added.
+   An expired `Valid-Until` fails the build, as it would in apt.
+3. The SHA256 from the signed `Release` verifies `Packages`, and the SHA256 from
    `Packages` verifies the `.deb`.
 
 The newest version in the index is taken on every build. The daily 06:00 UTC
