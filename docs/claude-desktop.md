@@ -36,9 +36,13 @@ The same chain apt uses, with the key pinned in the repo:
    matches `https://downloads.claude.ai/claude-desktop/key.asc` and Anthropic's
    install docs. The script re-checks the fingerprint.
 2. `gpgv` verifies `dists/stable/InRelease` against it. If there is no
-   `InRelease`, it verifies `Release` against the detached `Release.gpg`
-   instead, which is the same fallback apt uses. The 2026-12-02 republish
-   dropped `InRelease`, and the build failed until this fallback was added.
+   `InRelease`, or it does not verify, it verifies `Release` against the
+   detached `Release.gpg` instead. The 2026-12-02 republish dropped
+   `InRelease`, and the build failed until this fallback was added. From the
+   2026-12-18 republish on, `InRelease` came back with a BAD signature from the
+   pinned key, so the fallback now also covers a signature that does not
+   verify. Both paths check against the pinned key, so a tampered `InRelease`
+   cannot get an unsigned `Release` through.
    An expired `Valid-Until` fails the build, as it would in apt.
 3. The SHA256 from the signed `Release` verifies `Packages`, and the SHA256 from
    `Packages` verifies the `.deb`.
