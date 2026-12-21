@@ -6,8 +6,9 @@ set -euo pipefail
 # under /usr (nothing in /opt), so unpack it straight into the image instead of
 # running it from a Debian distrobox.
 #
-# Trust chain, same as apt's: the pinned signing key verifies InRelease (or
-# Release + Release.gpg), whose SHA256 covers Packages, whose SHA256 covers the .deb. Each step fails the
+# Trust chain, same as apt's: the pinned signing key verifies InRelease (or,
+# when InRelease is missing or does not verify, Release + Release.gpg), whose
+# SHA256 covers Packages, whose SHA256 covers the .deb. Each step fails the
 # build on a mismatch. The newest version is picked on every build, so the
 # daily rebuild is the update mechanism.
 #
@@ -47,19 +48,29 @@ gpg --batch --quiet --dearmor -o keyring.gpg "$script_dir/claude-desktop-archive
     fail "pinned key does not have fingerprint $fingerprint"
 
 # Prefer the clearsigned InRelease and fall back to Release + detached
-# Release.gpg, in the same order apt uses. The repo has published both layouts:
-# the 2026-12-02 republish dropped InRelease (404) and kept only Release.gpg.
-# Either way the signature is checked against the pinned key, so the fallback
-# is not a downgrade.
+# Release.gpg. The repo has published both layouts, and broken ones: the
+# 2026-12-02 republish dropped InRelease (404) and kept only Release.gpg, and
+# from the 2026-12-18 republish on, InRelease is served with a BAD signature
+# from the pinned key. So the detached pair is tried whenever InRelease is
+# missing or does not verify, not only when it is missing. Either way the
+# signature is checked against the pinned key, so the fallback is not a
+# downgrade: a tampered InRelease cannot make an unsigned Release pass.
+release_ok=
 if curl -fsSL --retry 3 -o InRelease "$repo/dists/stable/InRelease" 2>/dev/null; then
-    gpgv --keyring "$work/keyring.gpg" --output Release InRelease ||
-        fail "InRelease signature does not verify against the pinned key"
-else
-    rm -f InRelease
-    curl -fsSL --retry 3 -o Release "$repo/dists/stable/Release"
-    curl -fsSL --retry 3 -o Release.gpg "$repo/dists/stable/Release.gpg"
+    if gpgv --keyring "$work/keyring.gpg" --output Release InRelease; then
+        release_ok=1
+    else
+        echo "install-claude-desktop: InRelease does not verify against the pinned key, trying Release + Release.gpg" >&2
+    fi
+fi
+if [ -z "$release_ok" ]; then
+    rm -f InRelease Release
+    curl -fsSL --retry 3 -o Release "$repo/dists/stable/Release" ||
+        fail "InRelease is missing or unverifiable, and Release could not be downloaded"
+    curl -fsSL --retry 3 -o Release.gpg "$repo/dists/stable/Release.gpg" ||
+        fail "InRelease is missing or unverifiable, and Release.gpg could not be downloaded"
     gpgv --keyring "$work/keyring.gpg" Release.gpg Release ||
-        fail "Release.gpg signature does not verify against the pinned key"
+        fail "neither InRelease nor Release.gpg verifies against the pinned key"
 fi
 
 # apt refuses an expired Release; so does this, so a frozen mirror cannot pin
